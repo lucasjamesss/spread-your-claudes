@@ -128,7 +128,8 @@ check "--since error has no traceback" lacks "$out" "Traceback"
 
 echo "== gemini-think"
 out="$(gemini-think -h)"; rc=$?
-check "-h prints usage and exits 0" has "$out" "usage: gemini-think"
+check "-h prints usage" has "$out" "usage: gemini-think"
+check "-h exits 0" eq "$rc" 0
 check "-h does not call the backend" eq "$(wc -l < "$STUB_LOG" | tr -d ' ')" 0
 gemini-think -x "q" >/dev/null 2>&1; rc=$?
 check "unknown flag exits 1" eq "$rc" 1
