@@ -2,11 +2,11 @@
 # lane-compare  [-C <dir>] [-e low|medium|high] [-m <model>] [--json]
 #               [--lanes codex,gemini,cursor,geminiweb] "<question>"
 #
-# Fan ONE question out to every research lane at once, wait for all of them, and
-# print the answers side by side so they can be compared. Every lane call is
-# read-only -- that is all the *-think wrappers ever do -- and each lane still
-# logs itself to the usage ledger, so `lane-budget` sees these calls like any
-# other.
+# Fan ONE question out to every lane at once, wait for all of them, and print
+# the answers side by side so they can be compared. Every lane runs with
+# LANE_READONLY=1, so several agents never edit the same repo at once (for a
+# delegated write, call a single lane directly). Each lane still logs itself
+# to the usage ledger, so `lane-budget` sees these calls like any other.
 #
 # This does NOT synthesise. It lays the answers out with clear delimiters; the
 # calling agent (or you) reads them and writes the agreement / disagreement
@@ -48,14 +48,29 @@ case "$EFFORT" in
   *) echo "lane-compare: -e must be low|medium|high, got '$EFFORT'" >&2; exit 1 ;;
 esac
 
-Q="$1"
+Q="$*"
 
-# Shared flags handed to every wrapper. Built so an empty array is safe under
-# `set -u` on bash 3.2 (macOS /bin/bash).
+# Validate the whole lane list before starting anything, so a typo cannot leave
+# earlier lanes running (and spending quota) after this script exits.
+OIFS="$IFS"; IFS=,
+for lane in $LANES; do
+  case "$lane" in
+    codex|gemini|cursor|geminiweb) : ;;
+    *) IFS="$OIFS"; echo "lane-compare: unknown lane '$lane' (want codex|gemini|cursor|geminiweb)" >&2; exit 1 ;;
+  esac
+done
+IFS="$OIFS"
+
+# A comparison is a question, not an edit task: keep every lane read-only.
+export LANE_READONLY=1
+
+# Shared flags handed to every wrapper. Expanded below with the
+# ${COMMON[@]+...} form so an empty array is safe under `set -u` on bash 3.2
+# (macOS /bin/bash).
 COMMON=()
-[ "$DIR" != "." ] && COMMON=(${COMMON[@]+"${COMMON[@]}"} -C "$DIR")
-[ -n "$EFFORT" ]  && COMMON=(${COMMON[@]+"${COMMON[@]}"} -e "$EFFORT")
-[ -n "$MODEL" ]   && COMMON=(${COMMON[@]+"${COMMON[@]}"} -m "$MODEL")
+if [ "$DIR" != "." ]; then COMMON+=(-C "$DIR"); fi
+if [ -n "$EFFORT" ]; then COMMON+=(-e "$EFFORT"); fi
+if [ -n "$MODEL" ]; then COMMON+=(-m "$MODEL"); fi
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/lane-compare.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
@@ -84,10 +99,6 @@ PIDS=""
 OIFS="$IFS"; IFS=,
 for lane in $LANES; do
   IFS="$OIFS"
-  case "$lane" in
-    codex|gemini|cursor|geminiweb) : ;;
-    *) echo "lane-compare: unknown lane '$lane' (want codex|gemini|cursor|geminiweb)" >&2; exit 1 ;;
-  esac
   run_one "$lane" &
   PIDS="$PIDS $!"
   IFS=,
