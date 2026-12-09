@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# codex-think [-C <dir>] [-e low|medium|high|ultra] [-m <model>] [-v] "<question>"
+# codex-think [-C <dir>] [-e low|medium|high|ultra] [-m <model>] [-v] "<task>"
 #
 # General-purpose delegate: hands a task to Codex (the ChatGPT-account CLI) --
 # reading, editing, running commands, and committing inside the target dir as
@@ -58,8 +58,8 @@ case "$EFFORT" in
   *) echo "codex-think: -e must be low|medium|high|ultra, got '$EFFORT'" >&2; exit 1 ;;
 esac
 
-# Resolve -C once to an absolute path, so every later use (cd, --workspace)
-# points at the same directory.
+# Resolve -C once to an absolute path and stop early if it does not exist, so
+# every later use (cd, cursor --workspace) sees the same directory.
 if ! ABS_DIR="$(cd "$DIR" 2>/dev/null && pwd)"; then
   echo "codex-think: -C: no such directory: $DIR" >&2
   exit 1
@@ -86,7 +86,10 @@ answer.' ;;
 esac
 
 LIB="${CLAUDE_LANES_DIR:-$HOME/.local/share/claude-lanes}/lib.sh"
-[ -f "$LIB" ] && . "$LIB"
+if [ -f "$LIB" ]; then
+  # shellcheck source=/dev/null
+  . "$LIB"
+fi
 T0=$(date +%s)
 
 PREFIX='You are being delegated a task by another agent, which remains the

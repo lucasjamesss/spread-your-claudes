@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# gemini-think [-C <dir>] [-e low|medium|high] [-m <model>] [-v] "<question>"
+# gemini-think [-C <dir>] [-e low|medium|high] [-m <model>] [-v] "<task>"
 #
 # General-purpose delegate: hands a task to the Google Gemini CLI -- reading,
 # editing, and running commands as needed -- and prints ONLY its final answer
@@ -67,8 +67,8 @@ case "$EFFORT" in
   *) echo "gemini-think: -e must be low|medium|high, got '$EFFORT'" >&2; exit 1 ;;
 esac
 
-# Resolve -C once to an absolute path, so every later use (cd, --workspace)
-# points at the same directory.
+# Resolve -C once to an absolute path and stop early if it does not exist, so
+# every later use (cd, cursor --workspace) sees the same directory.
 if ! ABS_DIR="$(cd "$DIR" 2>/dev/null && pwd)"; then
   echo "gemini-think: -C: no such directory: $DIR" >&2
   exit 1
@@ -86,7 +86,10 @@ fi
 
 SECRETS="${GEMINI_THINK_SECRETS:-$HOME/.config/secrets/gemini.env}"
 if [ -f "$SECRETS" ]; then
-  set -a; . "$SECRETS"; set +a
+  set -a
+  # shellcheck source=/dev/null
+  . "$SECRETS"
+  set +a
 fi
 if [ -z "${GEMINI_API_KEY:-}" ]; then
   echo "gemini-think: no GEMINI_API_KEY. Put it in $SECRETS (get one at https://aistudio.google.com/apikey)." >&2
@@ -108,7 +111,10 @@ answer.' ;;
 esac
 
 LIB="${CLAUDE_LANES_DIR:-$HOME/.local/share/claude-lanes}/lib.sh"
-[ -f "$LIB" ] && . "$LIB"
+if [ -f "$LIB" ]; then
+  # shellcheck source=/dev/null
+  . "$LIB"
+fi
 T0=$(date +%s)
 
 PREFIX='You are being delegated a task by another agent, which remains the
@@ -138,7 +144,7 @@ fi
 if [ "$STATUS" -ne 0 ]; then
   echo "gemini-think: gemini ($MODEL) exited $STATUS" >&2
   # Decisive lines first; fall back to the tail if nothing matches.
-  DECISIVE="$(printf '%s\n' "$RAW" | grep -iE 'error|quota|limit|denied|not found|unauthor|forbidden|invalid|exceeded' | grep -vE '^\s+at ' | head -8)"
+  DECISIVE="$(printf '%s\n' "$RAW" | grep -iE 'error|quota|limit|denied|not found|unauthor|forbidden|invalid|exceeded' | grep -vE '^[[:space:]]+at ' | head -8)"
   if [ -n "$DECISIVE" ]; then printf '%s\n' "$DECISIVE" >&2; else printf '%s\n' "$RAW" | tail -20 >&2; fi
   exit "$STATUS"
 fi

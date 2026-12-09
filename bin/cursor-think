@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# cursor-think [-C <dir>] [-e low|medium|high] [-m <model>] [-v] "<question>"
+# cursor-think [-C <dir>] [-e low|medium|high] [-m <model>] [-v] "<task>"
 #
 # General-purpose delegate: hands a task to the Cursor Agent CLI and prints
 # ONLY its final answer. `--print` grants full tool access (write, shell), and
@@ -61,8 +61,8 @@ case "$EFFORT" in
   *) echo "cursor-think: -e must be low|medium|high, got '$EFFORT'" >&2; exit 1 ;;
 esac
 
-# Resolve -C once to an absolute path, so every later use (cd, --workspace)
-# points at the same directory.
+# Resolve -C once to an absolute path and stop early if it does not exist, so
+# every later use (cd, cursor --workspace) sees the same directory.
 if ! ABS_DIR="$(cd "$DIR" 2>/dev/null && pwd)"; then
   echo "cursor-think: -C: no such directory: $DIR" >&2
   exit 1
@@ -80,7 +80,10 @@ fi
 
 SECRETS="${CURSOR_THINK_SECRETS:-$HOME/.config/secrets/cursor.env}"
 if [ -f "$SECRETS" ]; then
-  set -a; . "$SECRETS"; set +a
+  set -a
+  # shellcheck source=/dev/null
+  . "$SECRETS"
+  set +a
 fi
 [ -z "${CURSOR_API_KEY:-}" ] && unset CURSOR_API_KEY   # don't pass an empty key
 
@@ -99,7 +102,10 @@ answer.' ;;
 esac
 
 LIB="${CLAUDE_LANES_DIR:-$HOME/.local/share/claude-lanes}/lib.sh"
-[ -f "$LIB" ] && . "$LIB"
+if [ -f "$LIB" ]; then
+  # shellcheck source=/dev/null
+  . "$LIB"
+fi
 T0=$(date +%s)
 
 PREFIX='You are being delegated a task by another agent, which remains the

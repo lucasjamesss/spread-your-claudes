@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# geminiweb-think [-C <dir>] [-e low|medium|high] [-m <model>] [--deep] [-v] "<question>"
+# geminiweb-think [-C <dir>] [-e low|medium|high] [-m <model>] [--deep] [-v] "<task>"
 #
 # Fire-and-return offload to the Google Gemini WEB APP (gemini.google.com) on a
 # paid Gemini plan (Google AI Pro / Ultra) -- a different quota pool from
@@ -96,14 +96,22 @@ fi
 [ "$DEEP" = 1 ] && MODEL="gemini-pro"
 
 SECRETS="${GEMINIWEB_THINK_SECRETS:-$HOME/.config/secrets/gemini-web.env}"
-if [ -f "$SECRETS" ]; then set -a; . "$SECRETS"; set +a; fi
+if [ -f "$SECRETS" ]; then
+  set -a
+  # shellcheck source=/dev/null
+  . "$SECRETS"
+  set +a
+fi
 if [ -z "${GEMINI_WEB_1PSID:-}" ]; then
   echo "geminiweb-think: no GEMINI_WEB_1PSID in $SECRETS. Extract the Gemini web cookies from your browser -- see docs/COOKIES.md." >&2
   exit 1
 fi
 
 LIB="${CLAUDE_LANES_DIR:-$HOME/.local/share/claude-lanes}/lib.sh"
-[ -f "$LIB" ] && . "$LIB"
+if [ -f "$LIB" ]; then
+  # shellcheck source=/dev/null
+  . "$LIB"
+fi
 T0=$(date +%s)
 
 PREFIX='You are being consulted as a research/analysis tool, not as the primary
