@@ -48,22 +48,31 @@
 # line goes to stderr.
 set -uo pipefail
 
-DIR="."
+usage() { echo 'usage: geminiweb-think [-C dir] [-e low|medium|high] [-m model] [--deep] [-v] "<task>"'; }
+
 EFFORT=""
 MODEL=""
 DEEP=0
 VERBOSE=0
-while :; do
-  case "${1:-}" in
-    -C) DIR="$2"; shift 2 ;;
-    -e) EFFORT="$2"; shift 2 ;;
-    -m) MODEL="$2"; shift 2 ;;
+while [ $# -gt 0 ]; do
+  case "$1" in
+    # -C is accepted for a uniform interface and ignored: the web app has no
+    # file access.
+    -C) : "${2:?geminiweb-think: -C needs a directory}"; shift 2 ;;
+    -e) EFFORT="${2:?geminiweb-think: -e needs a level}"; shift 2 ;;
+    -m) MODEL="${2:?geminiweb-think: -m needs a model}"; shift 2 ;;
     --deep) DEEP=1; shift ;;
     -v) VERBOSE=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    --) shift; break ;;
+    -*) echo "geminiweb-think: unknown flag '$1'" >&2; usage >&2; exit 1 ;;
     *) break ;;
   esac
 done
-[ $# -ge 1 ] || { echo 'usage: geminiweb-think [-C dir] [-e low|medium|high] [-m model] [--deep] [-v] "<task>"' >&2; exit 1; }
+[ $# -ge 1 ] || { usage >&2; exit 1; }
+# Words after the flags are joined, so an unquoted task is sent whole rather
+# than cut to its first word.
+TASK="$*"
 
 case "$EFFORT" in
   ""|low|medium|high) : ;;
@@ -102,7 +111,7 @@ evidence for factual claims and mark guesses as guesses. Lead with the answer,
 no preamble. End with nothing but the answer -- no sign-off.
 
 Task:
-'"$1"
+'"$TASK"
 
 if command -v lane-guard >/dev/null 2>&1; then
   lane-guard geminiweb || exit $?

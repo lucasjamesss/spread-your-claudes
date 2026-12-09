@@ -29,25 +29,41 @@
 # -v shows raw output. On failure the decisive error line goes to stderr.
 set -uo pipefail
 
+usage() { echo 'usage: cursor-think [-C dir] [-e low|medium|high] [-m model] [-v] "<task>"'; }
+
 DIR="."
 EFFORT=""
 MODEL=""
 VERBOSE=0
-while :; do
-  case "${1:-}" in
-    -C) DIR="$2"; shift 2 ;;
-    -e) EFFORT="$2"; shift 2 ;;
-    -m) MODEL="$2"; shift 2 ;;
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -C) DIR="${2:?cursor-think: -C needs a directory}"; shift 2 ;;
+    -e) EFFORT="${2:?cursor-think: -e needs a level}"; shift 2 ;;
+    -m) MODEL="${2:?cursor-think: -m needs a model}"; shift 2 ;;
     -v) VERBOSE=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    --) shift; break ;;
+    -*) echo "cursor-think: unknown flag '$1'" >&2; usage >&2; exit 1 ;;
     *) break ;;
   esac
 done
-[ $# -ge 1 ] || { echo 'usage: cursor-think [-C dir] [-e low|medium|high] [-m model] [-v] "<task>"' >&2; exit 1; }
+[ $# -ge 1 ] || { usage >&2; exit 1; }
+# Words after the flags are joined, so an unquoted task is sent whole rather
+# than cut to its first word.
+TASK="$*"
 
 case "$EFFORT" in
   ""|low|medium|high) : ;;
   *) echo "cursor-think: -e must be low|medium|high, got '$EFFORT'" >&2; exit 1 ;;
 esac
+
+# Resolve -C once to an absolute path, so every later use (cd, --workspace)
+# points at the same directory.
+if ! ABS_DIR="$(cd "$DIR" 2>/dev/null && pwd)"; then
+  echo "cursor-think: -C: no such directory: $DIR" >&2
+  exit 1
+fi
+DIR="$ABS_DIR"
 
 if [ -z "$MODEL" ]; then
   case "$EFFORT" in
@@ -84,7 +100,7 @@ as guesses. Lead with the answer, no preamble. End your reply with nothing
 but the answer -- no sign-off.
 
 Task:
-'"$1"
+'"$TASK"
 
 if command -v lane-guard >/dev/null 2>&1; then
   lane-guard cursor || exit $?
