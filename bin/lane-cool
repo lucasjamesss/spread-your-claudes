@@ -14,15 +14,23 @@ mkdir -p "$DIR"
 
 now="$(date +%s)"
 
+# fmt_epoch <epoch> -> local "YYYY-MM-DD HH:MM" (GNU date -d @N, BSD date -r N)
+fmt_epoch() {
+  date -d "@$1" '+%Y-%m-%d %H:%M' 2>/dev/null \
+    || date -r "$1" '+%Y-%m-%d %H:%M' 2>/dev/null \
+    || printf 'epoch %s' "$1"
+}
+
 if [ $# -eq 0 ]; then
   found=0
   for f in "$DIR"/*; do
     [ -e "$f" ] || continue
     found=1
     lane="$(basename "$f")"
-    until="$(cat "$f" 2>/dev/null || echo 0)"
+    until="$(cat "$f" 2>/dev/null || true)"
+    case "$until" in ''|*[!0-9]*) until=0 ;; esac
     if [ "$until" -gt "$now" ]; then
-      printf '%-9s cooling ~%dm (until %s)\n' "$lane" "$(( (until - now) / 60 ))" "$(date -r "$until" '+%Y-%m-%d %H:%M')"
+      printf '%-9s cooling ~%dm (until %s)\n' "$lane" "$(( (until - now) / 60 ))" "$(fmt_epoch "$until")"
     else
       printf '%-9s clear (stale marker)\n' "$lane"
     fi
@@ -53,4 +61,4 @@ esac
 MINS="$2"
 until=$(( now + MINS * 60 ))
 printf '%s\n' "$until" > "$DIR/$LANE"
-echo "lane-cool: $LANE parked RED for ${MINS}m (until $(date -r "$until" '+%Y-%m-%d %H:%M'))"
+echo "lane-cool: $LANE parked RED for ${MINS}m (until $(fmt_epoch "$until"))"

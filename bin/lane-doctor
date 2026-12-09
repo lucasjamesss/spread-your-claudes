@@ -11,7 +11,7 @@ set -uo pipefail
 
 PREFIX="${PREFIX:-$HOME/.local/bin}"
 LANES_DIR="${CLAUDE_LANES_DIR:-$HOME/.local/share/claude-lanes}"
-CFG="${CLAUDE_LANES_CONFIG:-$HOME/.config/claude-lanes/budgets.json}"
+CFG="${CLAUDE_LANES_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/claude-lanes/budgets.json}"
 SECRETS_DIR="$HOME/.config/secrets"
 
 ok()   { printf '  [ok]   %s\n' "$*"; }
@@ -69,21 +69,22 @@ ready=0
 
 # gemini: free API key, easiest lane
 g_cli=0; g_key=0
+g_env="${GEMINI_THINK_SECRETS:-$SECRETS_DIR/gemini.env}"
 command -v gemini >/dev/null 2>&1 && g_cli=1
-env_has "$SECRETS_DIR/gemini.env" GEMINI_API_KEY && g_key=1
-if [ $g_cli -eq 1 ] && [ $g_key -eq 1 ]; then
+if [ -n "${GEMINI_API_KEY:-}" ] || env_has "$g_env" GEMINI_API_KEY; then g_key=1; fi
+if [ "$g_cli" -eq 1 ] && [ "$g_key" -eq 1 ]; then
   ok "gemini-think: READY"; ready=$((ready+1))
 else
   todo "gemini-think: needs setup (easiest lane, free tier)"
-  [ $g_cli -eq 0 ] && note "1. Install the CLI:  npm install -g @google/gemini-cli"
-  [ $g_key -eq 0 ] && { note "2. Get a free key:   https://aistudio.google.com/apikey"
-                        note "   Paste it after GEMINI_API_KEY= in $SECRETS_DIR/gemini.env"; }
+  [ "$g_cli" -eq 0 ] && note "1. Install the CLI:  npm install -g @google/gemini-cli"
+  [ "$g_key" -eq 0 ] && { note "2. Get a free key:   https://aistudio.google.com/apikey"
+                          note "   Paste it after GEMINI_API_KEY= in $g_env"; }
 fi
 
 # cursor
 c_cli=0
 command -v cursor-agent >/dev/null 2>&1 && c_cli=1
-if [ $c_cli -eq 1 ]; then
+if [ "$c_cli" -eq 1 ]; then
   ok "cursor-think: CLI found"; ready=$((ready+1))
   note "Can't verify your login offline. If a call fails, run: cursor-agent login"
 else
@@ -93,15 +94,18 @@ fi
 # codex
 x_cli=0; x_auth=0
 command -v codex >/dev/null 2>&1 && x_cli=1
-[ -f "$HOME/.codex/auth.json" ] && x_auth=1
-if [ $x_cli -eq 1 ] && [ $x_auth -eq 1 ]; then
+[ -f "${CODEX_HOME:-$HOME/.codex}/auth.json" ] && x_auth=1
+if [ "$x_cli" -eq 1 ] && [ "$x_auth" -eq 1 ]; then
   ok "codex-think: READY"; ready=$((ready+1))
+elif [ "$x_cli" -eq 1 ]; then
+  todo "codex-think: CLI found, no auth.json. Run: codex login"
+  note "If your Codex CLI keeps the login in the system keychain, check with: codex login status"
 else
   todo "codex-think: optional. Install the Codex CLI and sign in with your ChatGPT account."
 fi
 
 # geminiweb: unofficial, never counted as the one lane you need
-if env_has "$SECRETS_DIR/gemini-web.env" GEMINI_WEB_1PSID; then
+if env_has "${GEMINIWEB_THINK_SECRETS:-$SECRETS_DIR/gemini-web.env}" GEMINI_WEB_1PSID; then
   ok "geminiweb-think: cookies present (unofficial lane, read docs/COOKIES.md)"
 else
   note "geminiweb-think: skipped. It is optional and unofficial; most people should skip it."

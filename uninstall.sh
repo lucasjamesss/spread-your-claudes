@@ -22,7 +22,9 @@ for f in "$HERE"/bin/*; do
 done
 
 for f in lib.sh budget.py record.py; do
-  rm -f "$LANES_DIR/$f" && echo "  removed $LANES_DIR/$f" || true
+  if [ -e "$LANES_DIR/$f" ]; then
+    rm -f "$LANES_DIR/$f"; echo "  removed $LANES_DIR/$f"
+  fi
 done
 
 if [ "$PURGE" = 1 ]; then

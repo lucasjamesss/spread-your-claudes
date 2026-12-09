@@ -20,6 +20,12 @@ want_json = want_json == "1"
 now = time.time()
 
 try:
+    since_hours = float(since_override) if since_override else None
+except ValueError:
+    print(f"lane-budget: --since needs a number of hours, got {since_override!r}", file=sys.stderr)
+    sys.exit(1)
+
+try:
     cfg = json.load(open(cfg_path))
     lanes_cfg = cfg.get("lanes", {})
 except Exception as e:
@@ -54,7 +60,7 @@ def weight_for(effort, wmap):
 
 out = {}
 for lane, c in lanes_cfg.items():
-    win_h = float(since_override) if since_override else float(c.get("window_hours", 24))
+    win_h = since_hours if since_hours is not None else float(c.get("window_hours", 24))
     cap = int(c.get("soft_cap_calls", 0)) or 1
     yellow = cap * float(c.get("yellow_pct", 60)) / 100.0
     red = cap * float(c.get("red_pct", 85)) / 100.0

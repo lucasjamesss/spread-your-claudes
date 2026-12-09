@@ -71,7 +71,7 @@ case ":$PATH:" in
   *) echo "  - add $PREFIX to your PATH" ;;
 esac
 cat <<'EOF'
-  - authenticate the lanes you want (see README "Set up each lane"):
+  - authenticate the lanes you want (see docs/LANES.md):
       gemini      -> put an AI Studio key in ~/.config/secrets/gemini.env
       cursor      -> run: cursor-agent login
       codex       -> install + sign in to the Codex CLI
