@@ -174,7 +174,7 @@ cursor-think -C ~/src/bigapp "Where is request signing implemented, and what alg
 # digest a huge changelog without pulling it into your session
 gemini-think "Summarise the breaking changes in $(head -c 100000 CHANGELOG.md). Group by area."
 
-# hard reasoning on a borrowed account — scarce, so -e high only when it counts
+# hard reasoning on a rate-limited plan — scarce, so -e high only when it counts
 codex-think -C . -e high "Is the new lock-ordering in worker.rs deadlock-free? Walk the acquire order."
 
 # API key drained? same provider, different quota pool

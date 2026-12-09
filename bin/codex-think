@@ -14,7 +14,7 @@
 # outright -- it can't succeed even if the model tries.
 #
 # Effort is picked per call, not left at one setting -- "ultra" is the most
-# expensive tier and burns through a shared account's usage fast. Default
+# expensive tier and uses up a ChatGPT plan's Codex allowance fast. Default
 # (no -e) inherits config.toml's baseline. Use -e low for trivial factual
 # lookups, -e high / -e ultra only for genuinely hard reasoning (architecture
 # tradeoffs, subtle bug root-causing, multi-step design).

@@ -5,8 +5,8 @@ Usage: budget.py <config_json> <ledger_jsonl> <cooldowns_dir> <want_json:0|1> <s
 
 Spend is scored two ways:
   * raw calls   -- how many wrapper calls landed in the rolling window
-  * weighted    -- each call scaled by effort (a `-e high` codex call costs more
-                   of a borrowed account than a `-e low` lookup). weight_by_effort
+  * weighted    -- each call scaled by effort (a `-e high` codex call uses more
+                   of the plan's allowance than a `-e low` lookup). weight_by_effort
                    comes from the lane block, falling back to the top-level map,
                    falling back to 1.
 Verdict (GREEN/YELLOW/RED) is driven by the WEIGHTED score vs yellow_pct/red_pct

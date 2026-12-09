@@ -1,7 +1,7 @@
 # Budgeting: lane-budget / lane-guard / lane-cool
 
 No backend here exposes a usage API, so spend is tracked **locally** and, since
-it's easy to blow a shared account, **enforced** — a RED lane is refused, not
+it's easy to use up a plan's allowance, **enforced** — a RED lane is refused, not
 just discouraged.
 
 ## The ledger
