@@ -33,6 +33,11 @@ extraction step below, not at runtime.
 
 ## Extract the cookies
 
+> **These cookies are a live login to your Google account.** Treat them like a
+> password. Do not print them, paste them into a chat or an issue, or ask an
+> AI agent to read them for you: anything an agent prints ends up in its
+> transcript.
+
 You need two cookies for the `.google.com` domain, from the browser profile
 that is signed into your **paid** Gemini account (account index 0 in that
 profile):
@@ -42,21 +47,33 @@ profile):
 | `__Secure-1PSID` | yes | the session id |
 | `__Secure-1PSIDTS` | strongly recommended | rotates ~daily; the wrapper rewrites it in your env file after each call |
 
+The `gemini_webapi` docs suggest taking the cookies from a separate login (for
+example a private window that you then close), because the automatic cookie
+refresh can sign that browser session out.
+
 ### Option A — `browser-cookie3` (scriptable)
 
 Point it at the exact profile's cookie DB (Chrome shown; adjust for your
 browser). On macOS this triggers a one-time "Chrome Safe Storage" keychain
-prompt — allow it once.
+prompt — allow it once. The script writes the values straight into the env
+file (mode 600) and prints only which cookie names it found, never the values.
 
 ```bash
 python3 - <<'PY'
-import browser_cookie3, json
-# adjust the path to the profile signed into your paid Gemini account
-COOKIE_DB = "~/Library/Application Support/Google/Chrome/Default/Cookies"
-import os; COOKIE_DB = os.path.expanduser(COOKIE_DB)
-cj = browser_cookie3.chrome(cookie_file=COOKIE_DB, domain_name="google.com")
-want = {"__Secure-1PSID", "__Secure-1PSIDTS"}
-print(json.dumps({c.name: c.value for c in cj if c.name in want}, indent=2))
+import os, browser_cookie3
+# Adjust to the profile signed into your paid Gemini account.
+cookie_db = os.path.expanduser("~/Library/Application Support/Google/Chrome/Default/Cookies")
+env_file = os.path.expanduser("~/.config/secrets/gemini-web.env")
+want = ("__Secure-1PSID", "__Secure-1PSIDTS")
+jar = browser_cookie3.chrome(cookie_file=cookie_db, domain_name="google.com")
+found = {c.name: c.value for c in jar if c.name in want}
+os.makedirs(os.path.dirname(env_file), mode=0o700, exist_ok=True)
+fd = os.open(env_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(fd, "w") as f:
+    f.write("GEMINI_WEB_1PSID=%s\n" % found.get("__Secure-1PSID", ""))
+    f.write("GEMINI_WEB_1PSIDTS=%s\n" % found.get("__Secure-1PSIDTS", ""))
+os.chmod(env_file, 0o600)
+print("wrote %s; found: %s" % (env_file, ", ".join(n for n in want if n in found) or "nothing (wrong profile?)"))
 PY
 ```
 
@@ -68,7 +85,8 @@ check each profile's `Preferences` file for the account email, or just try them.
 
 1. Open `gemini.google.com`, signed into the paid account.
 2. DevTools → Application → Cookies → `https://gemini.google.com`.
-3. Copy the **Value** of `__Secure-1PSID` and `__Secure-1PSIDTS`.
+3. Copy the **Value** of `__Secure-1PSID` and `__Secure-1PSIDTS` straight into
+   the env file below with a text editor.
 
 ## Store them
 
@@ -78,8 +96,12 @@ GEMINI_WEB_1PSID=<value>
 GEMINI_WEB_1PSIDTS=<value>
 ```
 
-The installer creates this file empty for you. Never commit it — `.gitignore`
-already excludes `secrets/*.env`.
+The installer creates this file empty, with mode 600, outside the repo. It is
+sourced by bash, so keep it to `NAME=value` lines. Never copy it into a repo;
+this repo's `.gitignore` excludes `*.env` files as a backstop.
+
+`gemini_webapi` also stores the cookies it refreshes in its own cache folder on
+disk. Set `GEMINI_COOKIE_PATH` to choose that folder, and keep it private.
 
 ## Test
 
