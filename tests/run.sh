@@ -43,7 +43,6 @@ check() {   # check <name> <command...>
 has()     { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac; }
 lacks()   { ! has "$1" "$2"; }
 eq()      { [ "$1" = "$2" ]; }
-logged()  { grep -qF -- "$1" "$STUB_LOG"; }
 last_log() { tail -1 "$STUB_LOG"; }
 ledger()  { python3 -c 'import json,sys; print(json.loads(open(sys.argv[1]).read().splitlines()[-1]).get(sys.argv[2]))' "$LEDGER" "$1"; }
 mode_of() { python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777))' "$1"; }
