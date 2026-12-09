@@ -1,6 +1,6 @@
 # How it works
 
-## The problem: context is a tax you pay every turn
+## The problem: context you pay for on every turn
 
 An agent like Claude Code re-sends the **entire conversation** to the model on
 every single turn. Read a 600-line file into the session and you don't pay for
@@ -23,16 +23,16 @@ answered a question or finished the subtask outright.
                  ┌─────────────────────────────────────────┐
    you  ───────▶ │  primary agent (Claude Code)            │
                  │  - keeps the conversation               │
-                 │  - makes decisions                      │
-                 │  - does every write / commit / command  │
+                 │  - makes decisions, reviews results     │
+                 │  - pushes, deploys, uses its own tools  │
                  └───────────────┬─────────────────────────┘
                                  │  "read this haystack, answer sharply"
                                  │   (or: "do this task end-to-end")
                  ┌───────────────▼─────────────────────────┐
-                 │  a lane  (fire-and-return)                │
-                 │  gemini-think / cursor-think /           │
-                 │  codex-think / geminiweb-think           │
-                 │  - reads / edits / runs / commits        │
+                 │  a lane  (fire-and-return)              │
+                 │  gemini-think / cursor-think /          │
+                 │  codex-think / geminiweb-think          │
+                 │  - reads / edits / runs / commits       │
                  │  - burns THAT provider's tokens         │
                  │  - prints ONLY the final answer         │
                  └─────────────────────────────────────────┘
@@ -57,18 +57,21 @@ answered a question or finished the subtask outright.
    network-block flag, so their "never push" is prompt-instruction only — a
    should, not a guarantee. `geminiweb-think` is the exception: the raw Gemini
    web chat app has no file/shell/tool access at all, so it stays
-   reasoning-only no matter what the prompt says.
+   reasoning-only no matter what the prompt says. `LANE_READONLY=1` switches
+   each CLI to its own read-only mode (`--approval-mode plan`, `--mode plan`,
+   the `read-only` sandbox), and `lane-compare` always sets it.
 
 3. **Uniform interface.** Every lane takes the same flags:
    `-C <dir>` (repo context), `-e low|medium|high` (effort → model), `-m <model>`
    (override), `-v` (raw output). So the calling agent picks a lane by task fit
    without relearning an interface.
 
-4. **One shared ledger.** No provider exposes a usage API, so each call appends
-   a line to `usage.jsonl` (timestamp, lane, model, effort, exit status,
-   duration, tokens where available). `lane-budget` reads that ledger against
-   soft caps you set; `lane-guard` (called by every wrapper) enforces the
-   verdict — a RED lane is **refused**, not merely discouraged.
+4. **One shared ledger.** None of these providers lets the wrappers read the
+   remaining quota, so each call appends a line to `usage.jsonl` (timestamp,
+   lane, model, effort, exit status, duration, tokens where available; never
+   the prompt or the answer). `lane-budget` reads that ledger against soft caps
+   you set; `lane-guard` (called by every wrapper) enforces the verdict — a RED
+   lane is **refused**, not merely discouraged.
 
 5. **Dynamic selection.** There is no default lane and no default effort. The
    calling agent picks the lane whose strengths fit the task and the smallest
@@ -84,17 +87,22 @@ answered a question or finished the subtask outright.
 | `bin/lane-budget` | GREEN / YELLOW / RED spend picture from the local ledger |
 | `bin/lane-guard` | preflight gate every wrapper calls; refuses a RED lane |
 | `bin/lane-cool` | manually park a lane RED when you know it's spent |
+| `bin/lane-doctor` | offline setup check: what is ready, what to do next |
 | `lib/lib.sh` | shared bash helpers: ledger append + rate-limit → cooldown |
 | `lib/budget.py` `lib/record.py` | the weighted-scoring engine and ledger writer |
 | `config/budgets.example.json` | starter soft caps — tune to your real plans |
+| `secrets/*.env.example` | empty templates `install.sh` copies to `~/.config/secrets` |
 | `claude/` | a CLAUDE.md snippet + two skills to make Claude Code use all this |
+| `tests/run.sh` | offline tests with stub provider CLIs (run by CI) |
 
 ## Failure behaviour
 
-- A lane that rate-limits writes a **cooldown marker** (`cooldowns/<lane>` =
-  epoch until clear). `lane-budget` reports it; `lane-guard` refuses the lane
-  until it expires.
+- A call that fails with a rate or quota limit writes a **cooldown marker**
+  (`cooldowns/<lane>` = epoch until clear). `lane-budget` reports it;
+  `lane-guard` refuses the lane until it expires. Successful calls are not
+  scanned.
 - `lane-guard` **fails open**: if `lane-budget` is missing or broken, the call
   proceeds rather than wedging delegation over a tooling bug.
-- `lane-compare` runs every lane in parallel and never aborts the batch — a
-  failed lane is marked `FAILED` in the report; the others still return.
+- `lane-compare` checks the lane list first, then runs every lane in parallel
+  and never aborts the batch — a failed lane is marked `FAILED` in the report;
+  the others still return.

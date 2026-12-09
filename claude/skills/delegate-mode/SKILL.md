@@ -43,14 +43,16 @@ geminiweb-think [-C dir] [-e low|medium|high] [-m model] [--deep] "<question>"
 ```
 
 Ask a **sharp, self-contained question** and request `file:line` evidence. Read
-back only the answer — never re-pull the haystack the lane just chewed.
+back only the answer — never re-pull the haystack the lane just chewed. For a
+pure question, prefix the call with `LANE_READONLY=1` so the lane's CLI runs in
+its read-only mode; leave it off only when you hand over an edit task.
 
 ## What you still do yourself
 
 1. **Pick the lane** by task fit:
    gemini = huge context / cheap / high volume / multimodal;
    cursor = codebase retrieval, "where is X", frontier second opinion;
-   codex = subtle root-cause / security / hard multi-step (scarce account — last resort);
+   codex = subtle root-cause / security / hard multi-step (tight plan limits — last resort);
    geminiweb = when gemini-think is drained, or you want the top model / `--deep`.
 2. **Pick the smallest `-e`** that will get it right; step up only for genuinely hard tasks.
 3. **Run the budget gate first:** `lane-budget`. GREEN = free choice; YELLOW =

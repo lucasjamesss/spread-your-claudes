@@ -1,8 +1,8 @@
 # Budgeting: lane-budget / lane-guard / lane-cool
 
-No backend here exposes a usage API, so spend is tracked **locally** and, since
-it's easy to use up a plan's allowance, **enforced** — a RED lane is refused, not
-just discouraged.
+None of these providers lets the wrappers read your remaining quota, so spend
+is tracked **locally** and, since it's easy to use up a plan's allowance,
+**enforced** — a RED lane is refused, not just discouraged.
 
 ## The ledger
 
@@ -15,23 +15,32 @@ Every wrapper call appends one JSON line to
  "rate_limited":false}
 ```
 
-When a call comes back rate-limited (`quota exceeded`, `usage limit`,
-`retry in Ns`, `try again at H:MM`, `429`, `RESOURCE_EXHAUSTED`), the wrapper
-writes `cooldowns/<lane>` = epoch seconds until that lane is usable again.
+The ledger holds metadata only. Prompts and answers are never written to it.
+
+When a call **fails** and its output shows a rate or quota limit (`quota
+exceeded`, `usage limit`, `rate limit`, `retry in Ns`, `try again at H:MM`,
+`status 429` / `"code":429`, `RESOURCE_EXHAUSTED`, `too many requests`), the
+wrapper writes `cooldowns/<lane>` = epoch seconds until that lane is usable
+again: the time the provider names, or 15 minutes when it names none.
+Successful calls are never scanned, so an answer that happens to mention "429"
+or "rate limit" does not park the lane.
 
 ## `lane-budget` — the picture
 
+Example output, from a made-up ledger:
+
 ```
 $ lane-budget
-LANE      STATUS  WEIGHTED       RAW   WIN   FAIL  LAST    NOTE / REASON
-codex     [RED]   3/10 (30.0%)   1     5h    1     4h      cooldown 2117s  COOLDOWN ~35m (until 14:52)
-cursor    [grn]   4/300 (1.3%)   3     720h  1     2h      Monthly request quota, plan-dependent...
-gemini    [grn]   7/200 (3.5%)   5     24h   3     4h      AI Studio free tier...
-geminiweb [grn]   11/150 (7.3%)  7     5h    0     0s      Gemini WEB APP on a paid plan...
+LANE      STATUS  WEIGHTED      RAW   WIN   FAIL  LAST    NOTE / REASON
+codex     [RED]   5/10 (50.0%)  2     5h    1     2400s   cooldown 2099s  COOLDOWN ~34m (until 2026-12-09 13:22)
+cursor    [grn]   4/300 (1.3%)  3     720h  1     2h      Monthly request quota, plan-dependent. Set soft_cap_
+gemini    [grn]   6/200 (3.0%)  5     24h   1     3h      AI Studio API key, free tier: per-day + per-minute r
+geminiweb [grn]   4/150 (2.7%)  2     5h    0     1800s   Gemini WEB APP on a paid plan (cookie auth) -- a sep
 ```
 
-Reads the ledger + cooldowns + `~/.config/claude-lanes/budgets.json`. `--json`
-for machines, `--since <hours>` to override the window.
+Reads the ledger + cooldowns + `budgets.json`
+(`${XDG_CONFIG_HOME:-~/.config}/claude-lanes/budgets.json`). `--json` for
+machines, `--since <hours>` to override the window.
 
 ### Weighted scoring
 
@@ -102,4 +111,5 @@ The shipped caps are conservative guesses. Adjust to your real plans:
   `5` ≈ a rolling ChatGPT window, cursor `720` ≈ monthly).
 
 Env overrides: `CLAUDE_LANES_CONFIG` (path to `budgets.json`),
-`CLAUDE_LANES_DIR` (the ledger + cooldowns dir).
+`CLAUDE_LANES_DIR` (the ledger + cooldowns dir). Both default to the same
+places `install.sh` uses, including `XDG_CONFIG_HOME`.

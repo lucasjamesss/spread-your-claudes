@@ -20,8 +20,8 @@
 # tradeoffs, subtle bug root-causing, multi-step design).
 #
 # Auth: `codex` reads its own credentials (`~/.codex/auth.json`); no secrets
-# file here. It re-reads the repo's AGENTS.md every call, so a repo-less
-# question (no -C) is meaningfully cheaper.
+# file here. It re-reads the repo's AGENTS.md every call, so a question that
+# needs no repo is meaningfully cheaper with -C pointing at an empty folder.
 #
 # The answer is read from `--output-last-message`, so it does not depend on how
 # Codex lays out its transcript. -v shows the full raw transcript (debugging

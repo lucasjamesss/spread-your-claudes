@@ -21,14 +21,14 @@ Fan one question out to every lane, wait for all, compare. Backs the
 lane-compare [-C dir] [-e low|medium|high] [-m model] [--json] [--lanes codex,gemini,cursor,geminiweb] "<question>"
 ```
 
-- `-C dir` — repo context, passed to every wrapper. Omit for a repo-less question.
+- `-C dir` — the directory every lane works in (default: the current one).
 - `-e` — effort, passed to every wrapper (each maps it to its own model).
 - `--lanes` — subset / reorder, e.g. `--lanes gemini,cursor` to skip a RED lane.
 - `--json` — machine object instead of the text report.
-- Each lane runs in parallel and logs itself to the usage ledger. Lanes can
-  edit/run/commit in general, but keep the prompt here a **question**, not a
-  shared edit task — four lanes writing to the same repo at once will conflict.
-  For a delegated write, use a single lane directly, not `lane-compare`.
+- Each lane runs in parallel and logs itself to the usage ledger.
+  `lane-compare` runs every lane with `LANE_READONLY=1`, so it is for
+  **questions**, not edit tasks. For a delegated write, use a single lane
+  directly.
 
 Ask a **sharp, self-contained question** and request `file:line` evidence — the
 lanes don't share your context.

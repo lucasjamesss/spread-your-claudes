@@ -3,15 +3,19 @@
 All four share one interface:
 
 ```
-<wrapper> [-C <dir>] [-e low|medium|high] [-m <model>] [-v] "<question>"
+<wrapper> [-C <dir>] [-e low|medium|high] [-m <model>] [-v] "<task>"
 ```
 
-- `-C <dir>` — a repo to use as context. Omit for a repo-less question (cheaper;
-  `codex-think` in particular re-reads the repo's `AGENTS.md` every call).
+- `-C <dir>` — the directory the lane works in (default: the current one). For a
+  question that needs no repo, point it at an empty folder: `codex-think` in
+  particular re-reads the repo's `AGENTS.md` on every call.
 - `-e` — effort. Maps to a concrete backend model per lane (table below). `-m`
   always overrides.
 - `-v` — raw backend output, for debugging the wrapper.
+- `-h` — usage. Words after the flags are joined into the task.
 - Output is the final answer only. Failures print the decisive line to stderr.
+- `LANE_READONLY=1` switches the lane to its CLI's read-only mode (see the
+  [README](../README.md#read-only-mode)).
 
 ## Which lane for what
 
@@ -34,12 +38,16 @@ the wrapper if a name is rejected. Gemini's `*-latest` aliases self-heal.
 | `low` | reasoning effort = low | `gemini-flash-lite-latest` | `composer-2.5` | `gemini-flash` | factual lookup, "does X exist", verify one claim |
 | *(none)* | config default | `gemini-flash-latest` | `auto` | `gemini-pro` | normal research, summarise a doc |
 | `medium` | reasoning effort = medium | `gemini-flash-latest` | `claude-sonnet-…-thinking-high` | `gemini-pro` | compare options, first-draft design, code-aware Q&A |
-| `high` | reasoning effort = high | `gemini-flash-latest`¹ | `claude-opus-…-thinking-high` | `gemini-pro-advanced` + extended thinking | architecture tradeoff, subtle root-cause, hard multi-step |
+| `high` | reasoning effort = high | `gemini-flash-latest`¹ | `claude-opus-…-thinking-high` | `gemini-pro-advanced`² + extended thinking | architecture tradeoff, subtle root-cause, hard multi-step |
 
 ¹ The free Gemini **API** tier is Flash-only. For genuinely hard reasoning route
 to `codex-think -e high`, `cursor-think -e high`, or `geminiweb-think -e high`
 on a paid web plan. `codex-think` also accepts `-e ultra` — its own most
 expensive tier; reserve it for genuinely exotic reasoning.
+
+² Newer `gemini_webapi` versions read the plan tier from your account and no
+longer resolve `-advanced` names, so the wrapper sends `gemini-pro` there.
+Extended thinking is passed only when the installed `gemini_webapi` offers it.
 
 ## Set up each lane
 
@@ -55,6 +63,11 @@ You only need the lanes you'll use. Any one lane is useful on its own.
 This key's free tier is **separate** from any Gemini web-app subscription — it's
 its own quota, its own billing.
 
+By default the call runs with `--approval-mode yolo`, so the Gemini CLI
+auto-approves its own edits and shell commands. `LANE_READONLY=1` uses
+`--approval-mode plan`, which needs a Gemini CLI version that lists `plan` in
+`gemini --help`.
+
 ### cursor-think  (official CLI, uses your Cursor plan)
 1. Install the Cursor Agent CLI (`cursor-agent`).
 2. `cursor-agent login` (shares the session with the Cursor desktop app).
@@ -63,6 +76,11 @@ its own quota, its own billing.
 3. Confirm model IDs: `cursor-agent models` — fix the wrapper's `case` block if needed.
 4. Test: `cursor-think "reply with one word: PONG"`
 
+By default the call runs with `--force`, so cursor-agent auto-approves
+commands. `LANE_READONLY=1` uses `--mode plan` without `--force` instead.
+(`--mode ask` is not used: in `--print` mode it still wrote files when tested
+with cursor-agent 2026.10.22.)
+
 ### codex-think  (official CLI, uses a ChatGPT/Codex account)
 1. Install the Codex CLI and sign in (`codex` reads `~/.codex/auth.json`).
 2. Optionally set a default `model_reasoning_effort` in `~/.codex/config.toml`.
@@ -70,6 +88,10 @@ its own quota, its own billing.
 
 Codex rate-limits the fastest of the four and re-reads the repo's `AGENTS.md`
 every call — the budget config treats it as the scarce lane by default.
+
+Every call runs in Codex's `workspace-write` sandbox with network access forced
+off, so `git push` fails even if the model tries. `LANE_READONLY=1` uses the
+`read-only` sandbox. The answer is read from `codex exec --output-last-message`.
 
 ### geminiweb-think  (UNOFFICIAL — optional)
 Uses a reverse-engineered client (`gemini_webapi`) and your browser session
