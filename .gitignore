@@ -1,7 +1,16 @@
-# never commit real secrets or local state
-secrets/*.env
-!secrets/*.env.example
+# Secrets: never commit real values. Only the *.env.example templates are tracked.
+*.env
+.env
+.env.*
+!*.env.example
 *.local
+
+# Lane state, in case a ledger or cooldown dir is ever pointed inside the repo
+usage.jsonl
+cooldowns/
+
+# OS, editor and Python leftovers
 .DS_Store
 __pycache__/
 *.pyc
+.venv/
