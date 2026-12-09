@@ -38,8 +38,11 @@
 #   (default)  gemini-pro             normal research (NOT "unspecified" -- the
 #                                      web app's auto-pick deflects far more)
 #   -e medium  gemini-pro             compare options, first-draft design
-#   -e high    gemini-pro-advanced    + extended thinking; hard reasoning
-#   --deep     force Deep Research (minutes-long; pins the model to pro)
+#   -e high    gemini-pro-advanced    + extended thinking where the installed
+#                                      gemini_webapi offers it. Newer versions
+#                                      fill in the plan tier themselves, so
+#                                      this is sent as gemini-pro there.
+#   --deep     Deep Research (minutes-long; pins the model to pro)
 #
 # NOTE: if you run agents inside a network sandbox, this lane needs an
 # un-sandboxed call -- gemini.google.com is usually not on an allowlist.
@@ -127,7 +130,7 @@ ERRF="$(mktemp "${TMPDIR:-/tmp}/geminiweb.XXXXXX.err")"
 trap 'rm -f "$PYF" "$ERRF"' EXIT
 
 cat > "$PYF" <<'PY'
-import os, sys, asyncio, re
+import os, sys, asyncio, re, inspect
 
 prefix  = os.environ["GEMINIWEB_PREFIX"]
 model   = os.environ["GEMINIWEB_MODEL"]
@@ -141,38 +144,77 @@ psidts = os.environ.get("GEMINI_WEB_1PSIDTS") or None
 
 try:
     from gemini_webapi import GeminiClient, set_log_level
-    from gemini_webapi.constants import Model
 except Exception as e:
     sys.stderr.write("import gemini_webapi failed (pip install gemini_webapi browser-cookie3): %r\n" % (e,))
     sys.exit(4)
 
 set_log_level("INFO" if verbose else "ERROR")
 
-# resolve model: match the Model enum by model_name, else pass the raw string
+def note(msg):
+    if verbose:
+        sys.stderr.write("geminiweb-think: %s\n" % msg)
+
+# Resolve the model. Newer gemini_webapi discovers models per account
+# (client.resolve_model) and fills in the plan tier itself, so the old
+# "-advanced" names no longer resolve there. Older versions only know the
+# Model enum, which newer versions deprecate and will remove; it is imported
+# only when needed so its removal cannot break the lane.
 m = model
-for cand in Model:
-    if cand.model_name == model:
-        m = cand
-        break
+if hasattr(GeminiClient, "resolve_model"):
+    if model.endswith("-advanced"):
+        m = model[: -len("-advanced")]
+else:
+    try:
+        from gemini_webapi.constants import Model
+        for cand in Model:
+            if getattr(cand, "model_name", None) == model:
+                m = cand
+                break
+    except Exception:
+        pass
 
 FENCE = chr(96) * 3   # keep literal backticks out of this file
+
+def clean(text):
+    text = (text or "").strip()
+    # drop the web app's code-execution scaffolding fences -- noise for a research lane
+    text = re.sub(FENCE + r"[^\n]*\?code_(?:reference|event_index|stdout)[^\n]*\n.*?\n" + FENCE + r"\s*",
+                  "", text, flags=re.S)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+def accepts(fn, name):
+    # True only for an explicitly named parameter, so an option the installed
+    # gemini_webapi does not know is skipped instead of crashing the call.
+    try:
+        return name in inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return False
 
 async def run():
     client = GeminiClient(psid, psidts)
     await client.init(timeout=60, auto_refresh=True)
-    kw = {}
-    if m is not None and model != "unspecified":
-        kw["model"] = m
-    if deep:
-        kw["deep_research"] = True
-    if think:
-        kw["extended_thinking"] = True
-    resp = await client.generate_content(prefix, **kw)
-    text = (resp.text or "").strip()
-    # drop the web app's code-execution scaffolding fences -- noise for a research lane
-    text = re.sub(FENCE + r"[^\n]*\?code_(?:reference|event_index|stdout)[^\n]*\n.*?\n" + FENCE + r"\s*",
-                  "", text, flags=re.S)
-    text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    if deep and hasattr(client, "deep_research"):
+        # Current API: one call that plans, starts and polls the research.
+        result = await client.deep_research(prefix, poll_interval=10.0, timeout=900.0)
+        text = getattr(result, "text", "") or ""
+        if getattr(result, "done", True) is False:
+            sys.stderr.write("geminiweb-think: Deep Research had not finished after 15 minutes; the answer may be partial\n")
+    else:
+        kw = {}
+        if model != "unspecified":
+            kw["model"] = m
+        if deep:
+            if not accepts(client.generate_content, "deep_research"):
+                raise RuntimeError("this gemini_webapi version has no Deep Research support")
+            kw["deep_research"] = True
+        if think:
+            if accepts(client.generate_content, "extended_thinking"):
+                kw["extended_thinking"] = True
+            else:
+                note("extended thinking is not an option in this gemini_webapi version; using the model default")
+        resp = await client.generate_content(prefix, **kw)
+        text = resp.text or ""
+    text = clean(text)
     # persist a possibly-rotated 1PSIDTS back to the secrets file
     try:
         ck = getattr(client, "cookies", None) or {}
@@ -181,17 +223,14 @@ async def run():
             src = open(secrets).read()
             src = re.sub(r"(?m)^GEMINI_WEB_1PSIDTS=.*$", "GEMINI_WEB_1PSIDTS=" + new_ts, src)
             open(secrets, "w").write(src)
-            if verbose:
-                sys.stderr.write("geminiweb-think: refreshed __Secure-1PSIDTS in secrets file\n")
+            note("refreshed __Secure-1PSIDTS in secrets file")
     except Exception as e:
-        if verbose:
-            sys.stderr.write("geminiweb-think: 1PSIDTS refresh skipped: %r\n" % (e,))
+        note("1PSIDTS refresh skipped: %r" % (e,))
     try:
         await client.close()
     except Exception:
         pass
-    if verbose:
-        sys.stderr.write("geminiweb-think: model=%s deep=%s think=%s\n" % (model, deep, think))
+    note("model=%s deep=%s think=%s" % (getattr(m, "model_name", m), deep, think))
     return text
 
 try:
