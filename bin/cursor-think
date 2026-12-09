@@ -2,11 +2,15 @@
 # cursor-think [-C <dir>] [-e low|medium|high] [-m <model>] [-v] "<question>"
 #
 # General-purpose delegate: hands a task to the Cursor Agent CLI and prints
-# ONLY its final answer. `--print` already grants full tool access (write,
-# shell) by default -- no `--mode ask` gate anymore -- plus `--force` so it
-# doesn't hang waiting for interactive approval headlessly. Same caveat as
-# gemini-think: no per-call network-block flag exists here, so the PREFIX
-# telling it never to push is instruction-only, not sandboxed.
+# ONLY its final answer. `--print` grants full tool access (write, shell), and
+# `--force` auto-approves commands so it doesn't hang waiting for interactive
+# approval headlessly. Same caveat as gemini-think: no per-call network-block
+# flag exists here, so the PREFIX telling it never to push is
+# instruction-only, not sandboxed.
+#
+# LANE_READONLY=1 runs `--mode plan` (cursor-agent's read-only planning mode)
+# without `--force` instead. Not `--mode ask`: in --print mode it still wrote
+# files when tested (cursor-agent 2026.10.22).
 #
 # Cursor's edge among the lanes: built-in codebase retrieval/indexing and a
 # choice of frontier models (GPT-5.x, Claude Sonnet/Opus, Gemini, Grok). Reach
@@ -80,20 +84,27 @@ if [ -f "$SECRETS" ]; then
 fi
 [ -z "${CURSOR_API_KEY:-}" ] && unset CURSOR_API_KEY   # don't pass an empty key
 
-# LANE_READONLY=1 -> tell the lane to read and answer only. Instruction-only for
-# this lane (its CLI has no per-call read-only switch), so treat it as a strong
-# request, not a guarantee. codex-think enforces it with a real sandbox.
-READONLY_NOTE=""
-[ -n "${LANE_READONLY:-}" ] && READONLY_NOTE="READ-ONLY CALL: do not edit, create, or delete any file, and do not commit. Answer only. "
+# LANE_READONLY=1 -> read and answer only, enforced by cursor-agent's plan mode
+# (read-only). Empty, 0, false, no, or off leave it off.
+case "${LANE_READONLY:-}" in
+  ""|0|false|no|off)
+    MODE_ARGS=(--force)
+    PERMS='You may read, edit, write, run commands, and commit in this workspace as
+needed to complete the task well.' ;;
+  *)
+    MODE_ARGS=(--mode plan)
+    PERMS='This is a READ-ONLY call: do not edit, create, or delete any file, do not
+commit, and do not run commands that change anything. Read what you need and
+answer.' ;;
+esac
 
 LIB="${CLAUDE_LANES_DIR:-$HOME/.local/share/claude-lanes}/lib.sh"
 [ -f "$LIB" ] && . "$LIB"
 T0=$(date +%s)
 
 PREFIX='You are being delegated a task by another agent, which remains the
-manager: it decides what to delegate and reviews what comes back. '"$READONLY_NOTE"' You may
-read, edit, write, run commands, and commit in this workspace as needed to
-complete the task well. Do NOT run `git push` or anything else that
+manager: it decides what to delegate and reviews what comes back.
+'"$PERMS"' Do NOT run `git push` or anything else that
 publishes/deploys/leaves the machine -- report back and let the calling agent
 do that step. Give exact file:line evidence for factual claims. Mark guesses
 as guesses. Lead with the answer, no preamble. End your reply with nothing
@@ -107,7 +118,7 @@ if command -v lane-guard >/dev/null 2>&1; then
 fi
 
 run_cursor_agent() {
-  cd "$DIR" && cursor-agent --print --force --trust --output-format json \
+  cd "$DIR" && cursor-agent --print "${MODE_ARGS[@]}" --trust --output-format json \
     --workspace "$DIR" --model "$1" "$PREFIX" 2>&1
 }
 

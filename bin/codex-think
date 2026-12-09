@@ -70,21 +70,26 @@ EXTRA_ARGS=()
 
 # LANE_READONLY=1 -> lane may read and answer but not edit files. Enforced here
 # by Codex's read-only sandbox (a real block, not just an instruction).
-SANDBOX="workspace-write"
-READONLY_NOTE=""
-if [ -n "${LANE_READONLY:-}" ]; then
-  SANDBOX="read-only"
-  READONLY_NOTE="READ-ONLY CALL: do not edit, create, or delete any file, and do not commit. Answer only. "
-fi
+# Empty, 0, false, no, or off leave it off.
+case "${LANE_READONLY:-}" in
+  ""|0|false|no|off)
+    SANDBOX="workspace-write"
+    PERMS='You may read, edit, write, run commands, and commit in the target directory
+as needed to complete the task well.' ;;
+  *)
+    SANDBOX="read-only"
+    PERMS='This is a READ-ONLY call: do not edit, create, or delete any file, do not
+commit, and do not run commands that change anything. Read what you need and
+answer.' ;;
+esac
 
 LIB="${CLAUDE_LANES_DIR:-$HOME/.local/share/claude-lanes}/lib.sh"
 [ -f "$LIB" ] && . "$LIB"
 T0=$(date +%s)
 
 PREFIX='You are being delegated a task by another agent, which remains the
-manager: it decides what to delegate and reviews what comes back. '"$READONLY_NOTE"'You may
-read, edit, write, run commands, and commit in the target directory as needed
-to complete the task well. Network access is disabled for this call -- do not
+manager: it decides what to delegate and reviews what comes back.
+'"$PERMS"' Network access is disabled for this call -- do not
 attempt `git push`, curl, or anything else that leaves the machine; it will
 simply fail. Give exact file:line evidence for factual claims. Mark guesses as
 guesses. Lead with the answer, no preamble. End your reply with nothing but

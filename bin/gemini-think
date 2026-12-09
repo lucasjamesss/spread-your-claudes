@@ -5,10 +5,13 @@
 # editing, and running commands as needed -- and prints ONLY its final answer
 # to stdout, not trust prompts, banner, or tool-call chatter. Runs
 # `--approval-mode yolo` so it doesn't hang waiting for interactive approval
-# headlessly. Push is instruction-only here, not sandboxed: unlike
-# codex-think, this CLI exposes no per-call network-block flag, so the PREFIX
-# telling it not to push is the only backstop -- treat that as a should, not a
-# guarantee.
+# headlessly: the Gemini CLI auto-approves its own edits and shell commands.
+# Push is instruction-only here, not sandboxed: unlike codex-think, this CLI
+# exposes no per-call network-block flag, so the PREFIX telling it not to push
+# is the only backstop -- treat that as a should, not a guarantee.
+#
+# LANE_READONLY=1 runs `--approval-mode plan` instead, the Gemini CLI's own
+# read-only mode (needs a Gemini CLI whose `gemini --help` lists "plan").
 #
 # Gemini's edge among the lanes: very large context window, fast, cheap, high
 # free-tier daily quota on Flash, strong multimodal. Reach for it to digest big
@@ -90,21 +93,28 @@ if [ -z "${GEMINI_API_KEY:-}" ]; then
   exit 1
 fi
 
-# LANE_READONLY=1 -> tell the lane to read and answer only. Instruction-only for
-# this lane (its CLI has no per-call read-only switch), so treat it as a strong
-# request, not a guarantee. codex-think enforces it with a real sandbox.
-READONLY_NOTE=""
-[ -n "${LANE_READONLY:-}" ] && READONLY_NOTE="READ-ONLY CALL: do not edit, create, or delete any file, and do not commit. Answer only. "
+# LANE_READONLY=1 -> read and answer only, enforced by the CLI's plan
+# (read-only) approval mode. Empty, 0, false, no, or off leave it off.
+case "${LANE_READONLY:-}" in
+  ""|0|false|no|off)
+    APPROVAL="yolo"
+    PERMS='You may read, edit, write, and run commands in the target directory as
+needed to complete the task well.' ;;
+  *)
+    APPROVAL="plan"
+    PERMS='This is a READ-ONLY call: do not edit, create, or delete any file, do not
+commit, and do not run commands that change anything. Read what you need and
+answer.' ;;
+esac
 
 LIB="${CLAUDE_LANES_DIR:-$HOME/.local/share/claude-lanes}/lib.sh"
 [ -f "$LIB" ] && . "$LIB"
 T0=$(date +%s)
 
 PREFIX='You are being delegated a task by another agent, which remains the
-manager: it decides what to delegate and reviews what comes back. '"$READONLY_NOTE"' That agent
+manager: it decides what to delegate and reviews what comes back. That agent
 has its own direct access to the repos, git, shell, and live infrastructure --
-this call is a delegate, not a replacement for it. You may read, edit, write,
-and run commands in the target directory as needed to complete the task well.
+this call is a delegate, not a replacement for it. '"$PERMS"'
 Do NOT run `git push` or anything else that publishes/deploys/leaves the
 machine -- report back and let the calling agent do that step. Give exact
 file:line evidence for factual claims. Mark guesses as guesses. Lead with the
@@ -117,7 +127,7 @@ if command -v lane-guard >/dev/null 2>&1; then
   lane-guard gemini || exit $?
 fi
 
-RAW="$(cd "$DIR" && GEMINI_CLI_TRUST_WORKSPACE=true gemini -m "$MODEL" --approval-mode yolo -p "$PREFIX" 2>&1)"
+RAW="$(cd "$DIR" && GEMINI_CLI_TRUST_WORKSPACE=true gemini -m "$MODEL" --approval-mode "$APPROVAL" -p "$PREFIX" 2>&1)"
 STATUS=$?
 
 if type lane_record >/dev/null 2>&1; then
