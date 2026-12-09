@@ -12,7 +12,7 @@
 # calling agent (or you) reads them and writes the agreement / disagreement
 # summary.
 #
-#   -C <dir>     repo as context, passed through to each wrapper (omit = repo-less)
+#   -C <dir>     directory each lane works in, passed through (default: current)
 #   -e <effort>  low|medium|high, passed through (each wrapper maps it to a model)
 #   -m <model>   force one model id on every lane (rarely what you want -- the
 #                lanes have different model namespaces)
@@ -36,7 +36,7 @@ while :; do
     --lanes) LANES="${2:?--lanes needs a list}"; shift 2 ;;
     --json) JSON=1; shift ;;
     --) shift; break ;;
-    -h|--help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) echo "lane-compare: unknown flag '$1'" >&2; exit 1 ;;
     *) break ;;
   esac

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # lane-budget [--json] [--since <hours>]
 #
-# Spend picture for the research lanes (every *-think wrapper). No backend
-# exposes a usage API, so this is local bookkeeping: it counts calls in the
-# ledger ($CLAUDE_LANES_DIR/usage.jsonl) inside each lane's rolling window,
-# compares against the soft caps in $CLAUDE_LANES_CONFIG, and reports any active
-# cooldown that a rate-limit response triggered.
+# Spend picture for the lanes (every *-think wrapper). No provider lets the
+# wrappers read the remaining quota, so this is local bookkeeping: it counts
+# calls in the ledger ($CLAUDE_LANES_DIR/usage.jsonl) inside each lane's rolling
+# window, compares against the soft caps in budgets.json ($CLAUDE_LANES_CONFIG),
+# and reports any active cooldown left by a failed, rate-limited call.
 #
 # Run this BEFORE delegating: prefer a GREEN lane; treat YELLOW as "use only if
 # this lane is genuinely the best fit for the task"; treat RED / cooldown as
@@ -23,7 +23,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --json) JSON=1; shift ;;
     --since) SINCE_OVERRIDE="${2:?lane-budget: --since needs a number of hours}"; shift 2 ;;
-    -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "lane-budget: unknown arg '$1'" >&2; exit 1 ;;
   esac
 done
