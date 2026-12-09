@@ -87,7 +87,7 @@ RAW="$(cd "$DIR" && codex exec --skip-git-repo-check -s "$SANDBOX" \
 STATUS=$?
 
 if type lane_record >/dev/null 2>&1; then
-  printf '%s\n' "$RAW" | lane_scan_ratelimit codex || true
+  if [ "$STATUS" -ne 0 ]; then printf '%s\n' "$RAW" | lane_scan_ratelimit codex || true; fi
   CTOK="$(printf '%s\n' "$RAW" | grep -oiE 'tokens used[: ]+[0-9]+' | grep -oE '[0-9]+' | tail -1)"
   lane_record codex "${MODEL:-default}" "${EFFORT:-default}" "$STATUS" "$(( $(date +%s) - T0 ))" "" "${CTOK:-}"
 fi

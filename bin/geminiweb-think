@@ -199,7 +199,7 @@ STATUS=$?
 RAW_ERR="$(cat "$ERRF" 2>/dev/null)"
 
 if type lane_record >/dev/null 2>&1; then
-  printf '%s\n' "$RAW_ERR" | lane_scan_ratelimit geminiweb || true
+  if [ "$STATUS" -ne 0 ]; then printf '%s\n' "$RAW_ERR" | lane_scan_ratelimit geminiweb || true; fi
   lane_record geminiweb "$MODEL" "${EFFORT:-default}" "$STATUS" "$(( $(date +%s) - T0 ))" "" ""
 fi
 

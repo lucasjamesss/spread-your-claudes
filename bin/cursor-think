@@ -113,14 +113,29 @@ fi
 # any reconnect-noise prefix ("Retry attempt 1...") before the opening brace.
 JSON="$(printf '%s\n' "$RAW" | grep -E '"type":"result"' | tail -1 | sed 's/^[^{]*//')"
 
-if type lane_record >/dev/null 2>&1; then
-  printf '%s\n' "$RAW" | lane_scan_ratelimit cursor || true
-  TOKS="$(printf '%s' "$JSON" | python3 -c 'import json,sys
+# One pass over the result object: success flag and token counts. cursor-agent
+# can exit 0 with an error result (is_error / subtype != success), so the exit
+# code alone does not say whether the call worked.
+J_OK=0; TIN=""; TOUT=""
+if [ -n "$JSON" ]; then
+  PARSED="$(printf '%s' "$JSON" | python3 -c 'import json,sys
 try:
-    u=json.load(sys.stdin).get("usage",{}) or {}
-    print((u.get("inputTokens") or ""), (u.get("outputTokens") or ""))
-except Exception: print(" ")' 2>/dev/null)"
-  lane_record cursor "$MODEL" "${EFFORT:-default}" "$STATUS" "$(( $(date +%s) - T0 ))" ${TOKS:-}
+    d = json.load(sys.stdin)
+except Exception:
+    print("0 - -"); sys.exit(0)
+u = d.get("usage") or {}
+ok = 0 if (d.get("is_error") or d.get("subtype") != "success") else 1
+print(ok, u.get("inputTokens") or "-", u.get("outputTokens") or "-")' 2>/dev/null)"
+  read -r J_OK TIN TOUT <<<"$PARSED"
+  [ "$TIN" = "-" ] && TIN=""
+  [ "$TOUT" = "-" ] && TOUT=""
+fi
+REC_STATUS="$STATUS"
+if [ "$REC_STATUS" -eq 0 ] && [ "${J_OK:-0}" != 1 ]; then REC_STATUS=1; fi
+
+if type lane_record >/dev/null 2>&1; then
+  if [ "$REC_STATUS" -ne 0 ]; then printf '%s\n' "$RAW" | lane_scan_ratelimit cursor || true; fi
+  lane_record cursor "$MODEL" "${EFFORT:-default}" "$REC_STATUS" "$(( $(date +%s) - T0 ))" "$TIN" "$TOUT"
 fi
 
 emit_fail() {

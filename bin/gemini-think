@@ -105,7 +105,7 @@ RAW="$(cd "$DIR" && GEMINI_CLI_TRUST_WORKSPACE=true gemini -m "$MODEL" --approva
 STATUS=$?
 
 if type lane_record >/dev/null 2>&1; then
-  printf '%s\n' "$RAW" | lane_scan_ratelimit gemini || true
+  if [ "$STATUS" -ne 0 ]; then printf '%s\n' "$RAW" | lane_scan_ratelimit gemini || true; fi
   lane_record gemini "$MODEL" "${EFFORT:-default}" "$STATUS" "$(( $(date +%s) - T0 ))" "" ""
 fi
 
